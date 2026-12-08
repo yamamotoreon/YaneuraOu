@@ -1,0 +1,48 @@
+name: Build WASM (Tsuyoura)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-wasm-tsuyoura.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    container:
+      image: emscripten/emsdk:3.1.43
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: micro
+            arch: SFNN_ka2_2048_8_64_progress8
+            export: YaneuraOu_Micro
+          - name: mini
+            arch: SFNN_ka2_4096_8_64_progress8
+            export: YaneuraOu_Mini
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (${{ matrix.name }})
+        working-directory: source
+        shell: bash
+        run: |
+          mkdir -p ../build/wasm/${{ matrix.name }}
+          make -j4 tournament COMPILER=em++ TARGET_CPU=WASM \
+            YANEURAOU_EDITION=YANEURAOU_ENGINE_${{ matrix.arch }} \
+            PYTHON=python3 \
+            TARGET=../build/wasm/${{ matrix.name }}/yaneuraou.js \
+            EM_EXPORT_NAME=${{ matrix.export }} \
+            EM_INITIAL_MEMORY_SIZE=268435456 2>&1 | tee ../build/wasm/${{ matrix.name }}/build.log
+          exit ${PIPESTATUS[0]}
+
+      - name: List output
+        if: always()
+        run: ls -la build/wasm/${{ matrix.name }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yaneuraou-wasm-${{ matrix.name }}
+          path: build/wasm/${{ matrix.name }}/
